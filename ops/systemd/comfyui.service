@@ -1,0 +1,19 @@
+[Unit]
+Description=ComfyUI local GPU inference
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=exec
+WorkingDirectory=%h/ai/ComfyUI
+Environment=PYTHONUNBUFFERED=1 COMFYUI_LISTEN=127.0.0.1 COMFYUI_PORT=8188
+EnvironmentFile=-%h/.config/spriteforge/comfyui.env
+ExecStart=%h/ai/ComfyUI/.venv/bin/python main.py --listen ${COMFYUI_LISTEN} --port ${COMFYUI_PORT}
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=45
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=default.target
