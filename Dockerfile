@@ -2,7 +2,7 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && useradd --system --uid 10001 forge && mkdir /data && chown forge /data
-COPY forge.py .
+COPY forge.py image_export.py ./
 COPY web/ web/
 USER forge
 ENV FORGE_DB=/data/forge.sqlite3
