@@ -50,6 +50,31 @@ function exportEditor(base, jobId){
  };
  panel.append(controls,hint,button,status,preview,link);return panel;
 }
+const phaseLabels={queued:"En cola",running:"Generando",done:"Lista",failed:"Error",unknown:"Sin confirmar",submitting:"Enviando"};
+function activityPanel(job,wasOpen){
+ const panel=document.createElement("details");panel.className="activity-panel";
+ panel.open=wasOpen??["running","failed","unknown"].includes(job.state);
+ panel.append(text("summary","Actividad y logs"));
+ const log=text("pre","");
+ const time=value=>new Date(value).toLocaleTimeString("es-ES",{hour12:false});
+ const lines=[time(job.created)+"  Sprite Forge: trabajo registrado",
+  "Estado observado: "+(phaseLabels[job.state]||job.state)];
+ if(job.prompt_id)lines.push("Prompt ID: "+job.prompt_id);
+ const names={execution_start:"Inicio de ejecución",execution_cached:"Nodos en caché",execution_success:"Ejecución completada",execution_error:"Error de ejecución",execution_interrupted:"Ejecución interrumpida"};
+ for(const event of job.activity||[]){
+  let line=(event.timestamp_ms?time(event.timestamp_ms)+"  ":"")+(names[event.kind]||event.kind);
+  if(event.cached_nodes!==undefined)line+=": "+event.cached_nodes;
+  if(event.node_type||event.node_id)line+=" · nodo "+(event.node_type||event.node_id);
+  if(event.exception_type)line+=" · "+event.exception_type;
+  if(event.exception_message)line+="\n"+event.exception_message;
+  lines.push(line);
+ }
+ if(job.execution_seconds!==null&&job.execution_seconds!==undefined)lines.push("Duración del motor: "+job.execution_seconds.toFixed(2)+" s");
+ if(job.error)lines.push("Sprite Forge: "+job.error);
+ log.textContent=lines.join("\n");
+ panel.append(log,text("small","Eventos de ComfyUI e histórico local. No es el journal completo del MSI."));
+ return panel;
+}
 function render(jobs){
  const existing=new Map([...$("gallery").children].map(el=>[el.dataset.id,el]));
  const nodes=jobs.map(job=>{
@@ -57,7 +82,8 @@ function render(jobs){
   if(old&&old.dataset.signature===signature)return old;
   const card=document.createElement("article");card.className="job";card.dataset.id=job.id;card.dataset.signature=signature;
   const p=job.params,base="/api/jobs/"+encodeURIComponent(job.id);
-  card.append(text("strong",({queued:"En cola / generando",done:"Lista",failed:"Error",unknown:"Sin confirmar",submitting:"Enviando"})[job.state]||job.state));
+  card.append(text("strong",phaseLabels[job.state]||job.state));
+  card.append(activityPanel(job,old?.querySelector(".activity-panel")?.open));
   if(job.has_image){const img=document.createElement("img");img.src=base+"/image";img.loading="lazy";img.alt="Imagen generada";card.append(img,download("Descargar imagen",img.src,job.id+".png"),exportEditor(base,job.id));}
   card.append(text("p",p.prompt),text("small",p.width+" × "+p.height+" · seed "+p.seed),text("small",p.model));
   if(job.error)card.append(text("p",job.error));
@@ -74,7 +100,7 @@ async function refresh(){
  try{
   const jobs=await api("/api/jobs");
   // Poll a bounded number; upstream outages must not generate duplicate jobs.
-  const active=jobs.filter(j=>j.state==="queued").slice(0,8);
+  const active=jobs.filter(j=>["queued","running"].includes(j.state)).slice(-8);
   const updated=await Promise.allSettled(active.map(j=>api("/api/jobs/"+j.id)));
   const byId=new Map(updated.filter(x=>x.status==="fulfilled").map(x=>[x.value.id,x.value]));
   render(jobs.map(j=>byId.get(j.id)||j));

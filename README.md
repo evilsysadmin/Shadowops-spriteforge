@@ -34,7 +34,7 @@ See [ComfyUI under systemd (Nobara)](docs/comfyui-systemd.md) to install a user 
 - SQLite records exact prompt, graph, seed and state; gallery can reuse settings and download PNG/graph.
 - Images remain on ComfyUI; history is not a backup of the files.
 - Only a configured upstream URL is used. No arbitrary graph execution exposed. Loopback-only UI, no public exposure or authentication. ComfyUI itself should be restricted to trusted hosts (or SSH tunnel). Do not expose either service to the internet.
-- Generation status uses history polling, not a live percentage. Unknown submissions are never retried automatically.
+- Generation activity per job: polling /queue and /history distinguishes queued/running/completed jobs and persists supported execution events, error summaries and measured engine duration when timestamps are present. This is not a full log stream or step percentage. Unknown submissions are never retried automatically. For complete GPU-host logs use the ComfyUI user journal (see GPU host service guide).
 - One server process; do not run multiple workers against this DB.
 - Non-destructive WebP export from each completed job: configurable canvas (default 480×256), alpha trim, fit without distortion, horizontal flip and optional flat-background color removal. The tolerance samples the top-left pixel and clears only edge-connected matching pixels. Complex backgrounds need a separate segmentation tool; review the preview. Original stays on ComfyUI.
 - Next: image-reference workflows, semantic background removal, presets, local artifact registry.
