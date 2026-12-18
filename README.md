@@ -32,7 +32,8 @@ uvicorn forge:create_app --factory --host 127.0.0.1 --port 8080
 - Only a configured upstream URL is used. No arbitrary graph execution exposed. Loopback-only UI, no public exposure or authentication. ComfyUI itself should be restricted to trusted hosts (or SSH tunnel). Do not expose either service to the internet.
 - Generation status uses history polling, not a live percentage. Unknown submissions are never retried automatically.
 - One server process; do not run multiple workers against this DB.
-- Next: image-reference workflows, crop/flip/background removal and WebP export, presets, local artifact registry and systemd for the GPU host.
+- Non-destructive WebP export from each completed job: configurable canvas (default 480×256), alpha trim, fit without distortion, horizontal flip and optional flat-background color removal. The tolerance samples the top-left pixel and clears only edge-connected matching pixels. Complex backgrounds need a separate segmentation tool; review the preview. Original stays on ComfyUI.
+- Next: image-reference workflows, semantic background removal, presets, local artifact registry and systemd for the GPU host.
 
 ## Development
 

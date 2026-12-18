@@ -20,6 +20,36 @@ async function engine(){
  syncButton();
 }
 function download(label,url,name){const a=text("a",label);a.href=url;a.download=name;return a;}
+function exportEditor(base, jobId){
+ const panel=document.createElement("details");panel.className="export-editor";
+ panel.append(text("summary","Exportar WebP"));
+ const controls=document.createElement("div");controls.className="export-controls";
+ function number(label,initial,min,max){
+  const wrapper=text("label",label),input=document.createElement("input");
+  Object.assign(input,{type:"number",value:initial,min,max,step:1,required:true});
+  wrapper.append(input);controls.append(wrapper);return input;
+ }
+ const width=number("Ancho",480,32,2048),height=number("Alto",256,32,2048);
+ const margin=number("Margen",8,0,128),tolerance=number("Fondo plano · tolerancia",0,0,80);
+ const flipLabel=text("label","Voltear horizontalmente"),flip=document.createElement("input");flip.type="checkbox";
+ flipLabel.className="export-check";flipLabel.prepend(flip);controls.append(flipLabel);
+ const hint=text("small","0 conserva el fondo; valores mayores eliminan el color de la esquina conectado al borde. Revisa el resultado.");
+ const button=text("button","Previsualizar");button.type="button";button.className="secondary";
+ const preview=document.createElement("img");preview.hidden=true;preview.alt="Previsualización de exportación";preview.className="export-preview";
+ const status=text("p","");status.setAttribute("role","status");
+ const link=download("Descargar WebP","#",jobId+".webp");link.hidden=true;
+ const invalidate=()=>{preview.hidden=true;link.hidden=true;preview.removeAttribute("src");status.textContent="";};
+ controls.addEventListener("input",invalidate);
+ button.onclick=()=>{
+  if(![width,height,margin,tolerance].every(i=>i.reportValidity()))return;
+  invalidate();
+  const url=base+"/export?"+new URLSearchParams({width:width.value,height:height.value,margin:margin.value,tolerance:tolerance.value,flip:String(flip.checked)});
+  preview.onload=()=>{if(preview.getAttribute("src")!==url)return;preview.hidden=false;link.href=url;link.hidden=false;status.textContent="Revisa los bordes antes de guardar.";};
+  preview.onerror=()=>{if(preview.getAttribute("src")!==url)return;status.textContent="No se pudo exportar. Revisa los parámetros o la conexión al motor.";};
+  status.textContent="Preparando…";preview.src=url;
+ };
+ panel.append(controls,hint,button,status,preview,link);return panel;
+}
 function render(jobs){
  const existing=new Map([...$("gallery").children].map(el=>[el.dataset.id,el]));
  const nodes=jobs.map(job=>{
@@ -28,7 +58,7 @@ function render(jobs){
   const card=document.createElement("article");card.className="job";card.dataset.id=job.id;card.dataset.signature=signature;
   const p=job.params,base="/api/jobs/"+encodeURIComponent(job.id);
   card.append(text("strong",({queued:"En cola / generando",done:"Lista",failed:"Error",unknown:"Sin confirmar",submitting:"Enviando"})[job.state]||job.state));
-  if(job.has_image){const img=document.createElement("img");img.src=base+"/image";img.loading="lazy";img.alt="Imagen generada";card.append(img,download("Descargar imagen",img.src,job.id+".png"));}
+  if(job.has_image){const img=document.createElement("img");img.src=base+"/image";img.loading="lazy";img.alt="Imagen generada";card.append(img,download("Descargar imagen",img.src,job.id+".png"),exportEditor(base,job.id));}
   card.append(text("p",p.prompt),text("small",p.width+" × "+p.height+" · seed "+p.seed),text("small",p.model));
   if(job.error)card.append(text("p",job.error));
   const reuse=text("button","Reutilizar ajustes");reuse.type="button";reuse.className="secondary";

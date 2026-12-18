@@ -65,6 +65,24 @@ class ForgeTest(unittest.TestCase):
         self.assertEqual(self.client.post("/api/jobs",json=self.params,headers={"X-Forge-Request":"1","Origin":"https://external.test"}).status_code,403)
         self.assertEqual(self.client.get("/",headers={"Host":"external.test"}).status_code,403)
         self.assertFalse(self.engine.sent)
+    def test_export_route(self):
+        from io import BytesIO
+        from PIL import Image
+        data = BytesIO()
+        Image.new("RGB", (64, 32), "red").save(data, format="PNG")
+        self.engine.image = lambda metadata: (data.getvalue(), "image/png")
+        job = self.submit(count=1).json()["jobs"][0]
+        base = "/api/jobs/" + job["id"]
+        self.assertEqual(self.client.get(base+"/export").status_code, 404)
+        self.assertEqual(self.client.get(base).json()["state"], "done")
+        result = self.client.get(base+"/export?width=480&height=256&flip=true")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.headers["content-type"], "image/webp")
+        with Image.open(BytesIO(result.content)) as out:
+            self.assertEqual(out.size, (480, 256))
+        self.assertEqual(self.client.get(base+"/export?width=4096").status_code, 422)
+        self.assertEqual(self.client.get(base+"/export?tolerance=10").status_code, 422)
+        self.assertEqual(self.client.get(base+"/image").content, data.getvalue())
     def test_uncertain_submission(self):
         self.engine.fail = True
         jobs = self.submit().json()["jobs"]
