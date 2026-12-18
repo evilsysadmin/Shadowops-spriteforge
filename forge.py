@@ -1,5 +1,6 @@
 """Local-first image workstation for native SDXL-compatible ComfyUI graphs."""
-from contextlib import closing
+from contextlib import closing, asynccontextmanager
+from live_progress import LiveProgress
 from datetime import datetime, timezone
 import json
 import os
@@ -60,6 +61,7 @@ class Engine:
         parsed = httpx.URL(self.url)
         if parsed.scheme not in ("http", "https") or not parsed.host or parsed.userinfo or parsed.query or parsed.fragment:
             raise ValueError("Invalid COMFYUI_URL")
+        self.live = LiveProgress(self.url)
 
     def get(self, path, **params):
         with httpx.Client(timeout=5, trust_env=False) as client:
@@ -73,7 +75,7 @@ class Engine:
 
     def submit(self, workflow):
         with httpx.Client(timeout=15, trust_env=False) as client:
-            response = client.post(self.url + "/prompt", json={"prompt": workflow})
+            response = client.post(self.url + "/prompt", json={"prompt": workflow, "client_id": self.live.client_id})
             response.raise_for_status()
             return str(UUID(response.json()["prompt_id"]))
 
@@ -175,9 +177,22 @@ def create_app(engine=None, db_path=None):
         events = json.loads(row["activity"])
         return {k: row[k] for k in ("id", "created", "state", "prompt_id", "error")} | {
             "params": json.loads(row["params"]), "has_image": bool(row["image"]),
-            "activity": events, "execution_seconds": execution_seconds(events)}
+            "activity": events, "execution_seconds": execution_seconds(events),
+            "live": live.snapshot(row["prompt_id"]) if live and row["state"] in ("queued", "running") else None}
 
-    app = FastAPI(title="ShadowOps Sprite Forge", docs_url=None, redoc_url=None, openapi_url=None)
+    live = getattr(engine, "live", None)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        if live:
+            live.start()
+        try:
+            yield
+        finally:
+            if live:
+                live.stop()
+
+    app = FastAPI(title="ShadowOps Sprite Forge", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 
     @app.middleware("http")
     async def local_only(request: Request, call_next):
