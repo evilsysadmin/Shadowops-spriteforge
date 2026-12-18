@@ -91,6 +91,53 @@ class Engine:
                         raise ValueError("Image too large")
                 return bytes(data), mime
 
+def history_activity(status, prompt_id):
+    """Only documented execution events for this prompt; never raw queue payloads."""
+    events = []
+    kinds = {"execution_start", "execution_cached", "execution_success",
+             "execution_error", "execution_interrupted"}
+    messages = status.get("messages", [])
+    if not isinstance(messages, list):
+        return events
+    for item in messages[:100]:
+        if not isinstance(item, (list, tuple)) or len(item) != 2:
+            continue
+        kind, payload = item
+        if not isinstance(kind, str) or kind not in kinds or not isinstance(payload, dict):
+            continue
+        if payload.get("prompt_id", prompt_id) != prompt_id:
+            continue
+        event = {"kind": kind}
+        ts = payload.get("timestamp")
+        if type(ts) is int and 0 < ts < 253402300800000:
+            event["timestamp_ms"] = ts
+        if kind == "execution_cached" and isinstance(payload.get("nodes"), list):
+            event["cached_nodes"] = len(payload["nodes"])
+        if kind == "execution_error":
+            for key in ("node_id", "node_type", "exception_type", "exception_message"):
+                value = payload.get(key)
+                if isinstance(value, str):
+                    event[key] = value[:1000]
+        events.append(event)
+    return events
+
+def queue_running(queue, prompt_id):
+    if not isinstance(queue, dict):
+        return False
+    rows = queue.get("queue_running", [])
+    return isinstance(rows, list) and any(
+        isinstance(row, (list, tuple)) and len(row) > 1 and row[1] == prompt_id
+        for row in rows
+    )
+
+def execution_seconds(events):
+    start = next((e.get("timestamp_ms") for e in events
+                  if e["kind"] == "execution_start" and e.get("timestamp_ms")), None)
+    end = next((e.get("timestamp_ms") for e in reversed(events)
+                if e["kind"] in ("execution_success", "execution_error", "execution_interrupted")
+                and e.get("timestamp_ms")), None)
+    return round((end-start)/1000, 3) if start is not None and end is not None and end >= start else None
+
 def create_app(engine=None, db_path=None):
     engine = engine or Engine(os.getenv("COMFYUI_URL", "http://127.0.0.1:8188"))
     db_path = Path(db_path or os.getenv("FORGE_DB", "data/forge.sqlite3"))
@@ -106,12 +153,16 @@ def create_app(engine=None, db_path=None):
           id TEXT PRIMARY KEY, created TEXT NOT NULL, params TEXT NOT NULL,
           workflow TEXT NOT NULL, state TEXT NOT NULL, prompt_id TEXT,
           image TEXT, error TEXT)""")
+        if "activity" not in {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}:
+            conn.execute("ALTER TABLE jobs ADD COLUMN activity TEXT NOT NULL DEFAULT '[]'")
         conn.execute("UPDATE jobs SET state='unknown', error='Interrupted submission; inspect ComfyUI queue before retrying' WHERE state='submitting'")
 
-    def update(job_id, state, prompt_id=None, image=None, error=None):
+    def update(job_id, state, prompt_id=None, image=None, error=None, activity=None, active_only=False):
         with closing(db()) as conn, conn:
-            conn.execute("UPDATE jobs SET state=?, prompt_id=COALESCE(?,prompt_id), image=COALESCE(?,image), error=? WHERE id=?",
-                         (state, prompt_id, json.dumps(image) if image else None, error, job_id))
+            condition = " AND state IN ('queued','running')" if active_only else ""
+            conn.execute("UPDATE jobs SET state=?, prompt_id=COALESCE(?,prompt_id), image=COALESCE(?,image), error=?, activity=COALESCE(?,activity) WHERE id=?" + condition,
+                         (state, prompt_id, json.dumps(image) if image else None, error,
+                          json.dumps(activity) if activity is not None else None, job_id))
 
     def read(job_id):
         with closing(db()) as conn:
@@ -121,8 +172,10 @@ def create_app(engine=None, db_path=None):
         return row
 
     def public(row):
+        events = json.loads(row["activity"])
         return {k: row[k] for k in ("id", "created", "state", "prompt_id", "error")} | {
-            "params": json.loads(row["params"]), "has_image": bool(row["image"])}
+            "params": json.loads(row["params"]), "has_image": bool(row["image"]),
+            "activity": events, "execution_seconds": execution_seconds(events)}
 
     app = FastAPI(title="ShadowOps Sprite Forge", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -193,23 +246,28 @@ def create_app(engine=None, db_path=None):
     @app.get("/api/jobs/{job_id}")
     def refresh(job_id: str):
         row = read(job_id)
-        if row["state"] == "queued":
+        if row["state"] in ("queued", "running"):
             pid = row["prompt_id"]
             try:
                 entry = engine.get("/history/" + pid).get(pid)
                 if entry:
                     status = entry.get("status", {})
                     images = entry.get("outputs", {}).get("9", {}).get("images", [])
-                    if status.get("status_str") == "error":
-                        update(job_id, "failed", error="ComfyUI execution error; inspect server log")
+                    events = history_activity(status, pid)
+                    if status.get("status_str") == "error" or any(e["kind"] == "execution_interrupted" for e in events):
+                        update(job_id, "failed", error="ComfyUI execution failed or interrupted",
+                               activity=events, active_only=True)
                     elif images:
                         image = images[0]
                         if image.get("type") == "output" and image.get("filename"):
-                            update(job_id, "done", image={k: image.get(k, "") for k in ("filename", "subfolder", "type")})
+                            update(job_id, "done", image={k: image.get(k, "") for k in ("filename", "subfolder", "type")},
+                                   activity=events, active_only=True)
                         else:
-                            update(job_id, "failed", error="Invalid output metadata")
+                            update(job_id, "failed", error="Invalid output metadata", activity=events, active_only=True)
                     elif status.get("completed"):
-                        update(job_id, "failed", error="No image in completed workflow")
+                        update(job_id, "failed", error="No image in completed workflow", activity=events, active_only=True)
+                elif row["state"] == "queued" and queue_running(engine.get("/queue"), pid):
+                    update(job_id, "running", active_only=True)
             except (httpx.HTTPError, ValueError, KeyError, TypeError):
                 pass
         return public(read(job_id))

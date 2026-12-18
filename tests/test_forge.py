@@ -83,6 +83,41 @@ class ForgeTest(unittest.TestCase):
         self.assertEqual(self.client.get(base+"/export?width=4096").status_code, 422)
         self.assertEqual(self.client.get(base+"/export?tolerance=10").status_code, 422)
         self.assertEqual(self.client.get(base+"/image").content, data.getvalue())
+    def test_activity_running_and_persistent_duration(self):
+        job = self.submit(count=1).json()["jobs"][0]
+        pid = job["prompt_id"]
+        url = "/api/jobs/" + job["id"]
+        self.engine.get = lambda path: {"queue_running": [[1, pid]]} if path == "/queue" else {}
+        self.assertEqual(self.client.get(url).json()["state"], "running")
+        self.engine.get = lambda path: {pid: {
+            "status": {"completed": True, "messages": [
+                ["execution_start", {"prompt_id": pid, "timestamp": 1700000000000}],
+                ["execution_cached", {"prompt_id": "unrelated", "nodes": ["1"]}],
+                ["execution_cached", {"prompt_id": pid, "nodes": ["4"]}],
+                ["execution_success", {"prompt_id": pid, "timestamp": 1700000021780}],
+            ]}, "outputs": {"9": {"images": [{"filename": "test.png", "type": "output"}]}}
+        }}
+        result = self.client.get(url).json()
+        self.assertEqual(result["state"], "done")
+        self.assertEqual(result["execution_seconds"], 21.78)
+        self.assertEqual(len(result["activity"]), 3)
+        self.assertEqual(result["activity"][1]["cached_nodes"], 1)
+        with TestClient(create_app(self.engine, self.path)) as restored:
+            self.assertEqual(restored.get("/api/jobs").json()[0]["execution_seconds"], 21.78)
+
+    def test_activity_error_without_traceback(self):
+        job = self.submit(count=1).json()["jobs"][0]
+        pid = job["prompt_id"]
+        self.engine.get = lambda path: {pid: {"status": {"status_str": "error", "messages": [
+            ["execution_error", {"prompt_id": pid, "node_type": "KSampler",
+              "exception_type": "RuntimeError", "exception_message": "out of memory", "traceback": ["private"]}]
+        ]}}}
+        result = self.client.get("/api/jobs/" + job["id"]).json()
+        self.assertEqual(result["state"], "failed")
+        self.assertEqual(result["activity"][0]["exception_message"], "out of memory")
+        self.assertNotIn("traceback", result["activity"][0])
+        self.assertIsNone(result["execution_seconds"])
+
     def test_uncertain_submission(self):
         self.engine.fail = True
         jobs = self.submit().json()["jobs"]
