@@ -1,3 +1,43 @@
 # ShadowOps Sprite Forge
 
-Local-first game art workstation backed by ComfyUI.
+Local-first image generation workstation. A small FastAPI adapter and native browser UI hide the ComfyUI graph editor. No Node build, no GPU dependencies on the client, no cloud services.
+
+## Start
+
+Run on the workstation (e.g. a laptop) while ComfyUI runs on a separate GPU host. Set the actual LAN address of the GPU host in an untracked .env file:
+
+```sh
+cp .env.example .env
+# Edit COMFYUI_URL to your actual ComfyUI URL
+docker compose up -d --build
+```
+
+Open http://localhost:8080. Or run natively:
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+export COMFYUI_URL=http://192.168.1.100:8188 # replace
+uvicorn forge:create_app --factory --host 127.0.0.1 --port 8080
+```
+
+## Scope
+
+- Discover checkpoints from ComfyUI, positive/negative prompt, dimensions, 1–8 images.
+- SDXL-compatible native seven-node graph; one queue submission per image.
+- Optional sampler, scheduler, CFG, steps and seed.
+- SQLite records exact prompt, graph, seed and state; gallery can reuse settings and download PNG/graph.
+- Images remain on ComfyUI; history is not a backup of the files.
+- Only a configured upstream URL is used. No arbitrary graph execution exposed. Loopback-only UI, no public exposure or authentication. ComfyUI itself should be restricted to trusted hosts (or SSH tunnel). Do not expose either service to the internet.
+- Generation status uses history polling, not a live percentage. Unknown submissions are never retried automatically.
+- One server process; do not run multiple workers against this DB.
+- Next: image-reference workflows, crop/flip/background removal and WebP export, presets, local artifact registry and systemd for the GPU host.
+
+## Development
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+Tests simulate the ComfyUI API; they do not prove compatibility with your actual GPU or model.
