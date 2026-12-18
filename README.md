@@ -22,6 +22,10 @@ export COMFYUI_URL=http://192.168.1.100:8188 # replace
 uvicorn forge:create_app --factory --host 127.0.0.1 --port 8080
 ```
 
+## GPU host service
+
+See [ComfyUI under systemd (Nobara)](docs/comfyui-systemd.md) to install a user service using your existing virtual environment, configure a restricted LAN binding, and optionally start it at boot.
+
 ## Scope
 
 - Discover checkpoints from ComfyUI, positive/negative prompt, dimensions, 1–8 images.
@@ -33,7 +37,7 @@ uvicorn forge:create_app --factory --host 127.0.0.1 --port 8080
 - Generation status uses history polling, not a live percentage. Unknown submissions are never retried automatically.
 - One server process; do not run multiple workers against this DB.
 - Non-destructive WebP export from each completed job: configurable canvas (default 480×256), alpha trim, fit without distortion, horizontal flip and optional flat-background color removal. The tolerance samples the top-left pixel and clears only edge-connected matching pixels. Complex backgrounds need a separate segmentation tool; review the preview. Original stays on ComfyUI.
-- Next: image-reference workflows, semantic background removal, presets, local artifact registry and systemd for the GPU host.
+- Next: image-reference workflows, semantic background removal, presets, local artifact registry.
 
 ## Development
 
