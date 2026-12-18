@@ -1,0 +1,15 @@
+services:
+  forge:
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      COMFYUI_URL: ${COMFYUI_URL:?Set COMFYUI_URL in .env or shell}
+    volumes:
+      - forge-data:/data
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+volumes:
+  forge-data:

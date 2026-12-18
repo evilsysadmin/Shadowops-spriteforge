@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShadowOps Sprite Forge</title><link rel="stylesheet" href="/static/style.css"><script defer src="/static/app.js"></script></head>
+<body><header><div><small>SHADOWOPS / ART WORKSTATION</small><h1>Sprite Forge <span>01</span></h1></div><div id="engine" role="status">Conectando al motor…</div></header>
+<main><section class="panel"><h2>Forjar imagen</h2><form id="generation">
+<label>Checkpoint<select name="model" id="model" required></select></label>
+<label>Prompt<textarea name="prompt" rows="5" required maxlength="4000" placeholder="Describe el asset que quieres crear"></textarea></label>
+<label>Prompt negativo<textarea name="negative" rows="2" maxlength="4000" placeholder="Elementos que quieres evitar"></textarea></label>
+<div class="three"><label>Ancho<input name="width" type="number" min="512" max="1536" step="64" value="1216" required></label><label>Alto<input name="height" type="number" min="512" max="1536" step="64" value="832" required></label><label>Imágenes<input name="count" type="number" min="1" max="8" value="1" required></label></div>
+<details><summary>Parámetros avanzados</summary><div class="three"><label>Steps<input name="steps" type="number" min="1" max="50" value="30"></label><label>CFG<input name="cfg" type="number" min="1" max="12" step=".1" value="6"></label><label>Seed<input name="seed" type="number" min="0" max="9007199254740983" placeholder="Aleatoria"></label><label>Sampler<select name="sampler"><option>dpmpp_2m</option><option>euler</option></select></label><label>Scheduler<select name="scheduler"><option>karras</option><option>normal</option></select></label></div></details>
+<button id="generate" disabled>Generar</button><p id="message" role="status"></p></form><small>Una imagen por trabajo GPU. Sin nodos, sin magia negra.</small></section>
+<section class="results"><div class="section-head"><h2>Galería de la forja</h2><button id="refresh" type="button" class="secondary">Actualizar</button></div><p id="gallery-status" role="status"></p><div id="gallery" class="gallery"></div></section></main>
+<footer>Local-first · SDXL compatible · Histórico SQLite</footer></body></html>
