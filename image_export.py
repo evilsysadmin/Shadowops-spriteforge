@@ -22,7 +22,9 @@ def flat_background_alpha(image, tolerance):
         [0 if i == 128 else 255 for i in range(256)])
     return ImageChops.multiply(image.getchannel("A"), keep)
 
-def export_webp(data, width, height, *, flip=False, tolerance=0, margin=8):
+def export_image(data, width, height, *, flip=False, tolerance=0, margin=8, format='webp'):
+    if format not in ('png', 'webp'):
+        raise ValueError('Invalid output format')
     if not (32 <= width <= 2048 and 32 <= height <= 2048):
         raise ValueError("Invalid output dimensions")
     if not (0 <= tolerance <= 80 and 0 <= margin < min(width, height) / 2):
@@ -43,5 +45,12 @@ def export_webp(data, width, height, *, flip=False, tolerance=0, margin=8):
     canvas = Image.new("RGBA", (width, height))
     canvas.paste(image, ((width - image.width) // 2, (height - image.height) // 2))
     out = BytesIO()
-    canvas.save(out, format="WEBP", quality=90, method=4)
+    if format == "png":
+        canvas.save(out, format="PNG")
+    else:
+        canvas.save(out, format="WEBP", quality=90, method=4)
     return out.getvalue()
+
+
+def export_webp(data, width, height, **kwargs):
+    return export_image(data, width, height, **kwargs)
