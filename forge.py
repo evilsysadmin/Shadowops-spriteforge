@@ -13,7 +13,7 @@ from typing import Literal
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Query
 from PIL import Image
-from image_export import export_webp
+from image_export import export_image as encode_export
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -302,7 +302,8 @@ def create_app(engine=None, db_path=None):
     def export_image(job_id: str, width: int = Query(480, ge=32, le=2048),
                      height: int = Query(256, ge=32, le=2048), flip: bool = False,
                      tolerance: int = Query(0, ge=0, le=80),
-                     margin: int = Query(8, ge=0, le=128)):
+                     margin: int = Query(8, ge=0, le=128),
+                     format: Literal["png", "webp"] = "webp"):
         row = read(job_id)
         if not row["image"]:
             raise HTTPException(404, "Image not ready")
@@ -311,11 +312,11 @@ def create_app(engine=None, db_path=None):
         except (httpx.HTTPError, ValueError):
             raise HTTPException(502, "Image unavailable on ComfyUI")
         try:
-            result = export_webp(content, width, height, flip=flip,
-                                 tolerance=tolerance, margin=margin)
+            result = encode_export(content, width, height, flip=flip,
+                                   tolerance=tolerance, margin=margin, format=format)
         except (ValueError, OSError, Image.DecompressionBombError) as exc:
             raise HTTPException(422, "Cannot export image: " + str(exc))
-        return Response(result, media_type="image/webp")
+        return Response(result, media_type="image/" + format)
 
     @app.get("/api/jobs/{job_id}/workflow")
     def get_workflow(job_id: str):

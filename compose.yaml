@@ -2,7 +2,7 @@ services:
   forge:
     build: .
     ports:
-      - "127.0.0.1:8080:8080"
+      - "${FORGE_BIND_IP:-127.0.0.1}:8080:8080"
     environment:
       COMFYUI_URL: ${COMFYUI_URL:?Set COMFYUI_URL in .env or shell}
     volumes:

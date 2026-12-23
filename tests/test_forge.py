@@ -80,6 +80,15 @@ class ForgeTest(unittest.TestCase):
         self.assertEqual(result.headers["content-type"], "image/webp")
         with Image.open(BytesIO(result.content)) as out:
             self.assertEqual(out.size, (480, 256))
+        png = self.client.get(base+"/export?width=121&height=75&format=png")
+        self.assertEqual(png.status_code, 200)
+        self.assertEqual(png.headers["content-type"], "image/png")
+        with Image.open(BytesIO(png.content)) as out:
+            self.assertEqual(out.format, "PNG")
+            self.assertEqual(out.size, (121, 75))
+            self.assertEqual(out.mode, "RGBA")
+        self.assertEqual(self.client.get(base+"/export?format=jpeg").status_code, 422)
+        self.assertEqual(len(self.engine.sent), 1)
         self.assertEqual(self.client.get(base+"/export?width=4096").status_code, 422)
         self.assertEqual(self.client.get(base+"/export?tolerance=10").status_code, 422)
         self.assertEqual(self.client.get(base+"/image").content, data.getvalue())
