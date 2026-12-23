@@ -75,6 +75,21 @@ function activityPanel(job,wasOpen){
  panel.append(log,text("small","Eventos de ComfyUI e histórico local. No es el journal completo del MSI."));
  return panel;
 }
+function livePanel(job){
+ const panel=document.createElement("div");panel.className="live-panel";
+ const event=job.live;
+ const names={"4":"Cargando modelo","5":"Preparando lienzo","6":"Codificando prompt","7":"Codificando prompt negativo","3":"Sampler","8":"Decodificando imagen","9":"Guardando imagen"};
+ let label=job.state==="queued"?"En espera de GPU":"Generando · esperando telemetría";
+ if(event?.phase==="starting")label="Iniciando ejecución";
+ if(event?.phase==="node"||event?.phase==="progress")label=names[event.node]||"Nodo "+event.node;
+ if(event?.phase==="finishing")label="Esperando resultado";
+ if(event?.phase==="progress"){
+  label+=" · "+event.value+" / "+event.max;
+  const bar=document.createElement("progress");bar.max=event.max;bar.value=event.value;bar.setAttribute("aria-label",label);
+  panel.append(text("small",label),bar);
+ }else panel.append(text("small",label));
+ return panel;
+}
 function render(jobs){
  const existing=new Map([...$("gallery").children].map(el=>[el.dataset.id,el]));
  const nodes=jobs.map(job=>{
@@ -83,6 +98,7 @@ function render(jobs){
   const card=document.createElement("article");card.className="job";card.dataset.id=job.id;card.dataset.signature=signature;
   const p=job.params,base="/api/jobs/"+encodeURIComponent(job.id);
   card.append(text("strong",phaseLabels[job.state]||job.state));
+  if(["queued","running"].includes(job.state))card.append(livePanel(job));
   card.append(activityPanel(job,old?.querySelector(".activity-panel")?.open));
   if(job.has_image){const img=document.createElement("img");img.src=base+"/image";img.loading="lazy";img.alt="Imagen generada";card.append(img,download("Descargar imagen",img.src,job.id+".png"),exportEditor(base,job.id));}
   card.append(text("p",p.prompt),text("small",p.width+" × "+p.height+" · seed "+p.seed),text("small",p.model));
@@ -119,4 +135,7 @@ form.addEventListener("submit",async e=>{
  finally{busy=false;syncButton();await refresh();}
 });
 $("refresh").onclick=()=>{engine();refresh();};
-engine();refresh();setInterval(refresh,4000);setInterval(engine,30000);
+engine();refresh();
+setInterval(()=>{if(document.visibilityState==="visible")refresh();},2000);
+setInterval(engine,30000);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refresh();});

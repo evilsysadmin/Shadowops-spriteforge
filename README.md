@@ -67,3 +67,5 @@ python -m unittest discover -s tests -v
 ```
 
 Tests simulate the ComfyUI API; they do not prove compatibility with your actual GPU or model.
+
+Live generation telemetry uses one reconnecting ComfyUI WebSocket per Forge process, with a matching client ID in new submissions. The UI displays real node/step counters when available, never extrapolated whole-job percentages. Polling history remains authoritative, so generations still work without WebSocket support. Live counters are transient; completion events persist in SQLite. Older jobs may lack telemetry. See the [ComfyUI WebSocket API example](https://github.com/Comfy-Org/ComfyUI/blob/master/script_examples/websockets_api_example.py).
